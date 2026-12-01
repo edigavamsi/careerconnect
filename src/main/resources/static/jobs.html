@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Jobs - CareerConnect</title>
+    <style>
+        body{font-family:Arial;background:#f0f4f8;margin:0}
+        header{background:#1a56db;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center}
+        header button{background:#fff;color:#1a56db;border:0;padding:6px 12px;border-radius:5px;cursor:pointer}
+        .wrap{max-width:800px;margin:20px auto;padding:0 15px}
+        .tabs button{padding:8px 16px;border:0;background:#dbe4f0;cursor:pointer;border-radius:5px;margin-right:6px}
+        .tabs button.active{background:#1a56db;color:#fff}
+        .card{background:#fff;padding:16px;border-radius:10px;margin:12px 0;box-shadow:0 2px 8px #0001}
+        .card h3{margin:0 0 4px;color:#1a56db}
+        .meta{color:#555;font-size:14px;margin:4px 0}
+        .tag{display:inline-block;background:#e0e7ff;color:#1a56db;padding:2px 8px;border-radius:10px;font-size:12px}
+        .apply{background:#1a56db;color:#fff;border:0;padding:8px 16px;border-radius:5px;cursor:pointer;margin-top:8px}
+        .apply:disabled{background:#999;cursor:default}
+        .status{font-weight:bold;padding:3px 10px;border-radius:10px;font-size:13px}
+        .SHORTLISTED{background:#d1fae5;color:#065f46}
+        .REJECTED{background:#fee2e2;color:#991b1b}
+        .APPLIED,.PENDING{background:#fef3c7;color:#92400e}
+        #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 20px;border-radius:6px;display:none}
+        select{padding:8px;margin:10px 0}
+    </style>
+</head>
+<body>
+<header>
+    <b>CareerConnect</b>
+    <span><span id="hello"></span> <button onclick="logout()">Logout</button></span>
+</header>
+<div class="wrap">
+    <div class="tabs">
+        <button id="tabJobs" class="active" onclick="show('jobs')">Jobs</button>
+        <button id="tabApps" onclick="show('apps')">My Applications</button>
+    </div>
+    <div id="jobsView">
+        <select id="typeFilter" onchange="renderJobs()">
+            <option value="">All</option>
+            <option value="JOB">Jobs</option>
+            <option value="INTERNSHIP">Internships</option>
+        </select>
+        <div id="jobsList"></div>
+    </div>
+    <div id="appsView" style="display:none"><div id="appsList"></div></div>
+</div>
+<div id="toast"></div>
+
+<script>
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (!user) window.location.href = 'index.html';
+    document.getElementById('hello').innerText = 'Hi, ' + (user.name || user.email) + '  ';
+
+    let jobs = [];
+    let myApps = [];
+
+    function esc(s) {
+        return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+    function toast(t) {
+        const el = document.getElementById('toast');
+        el.innerText = t; el.style.display = 'block';
+        setTimeout(() => el.style.display = 'none', 2500);
+    }
+    function logout() {
+        localStorage.removeItem('user');
+        window.location.href = 'index.html';
+    }
+    function show(tab) {
+        document.getElementById('jobsView').style.display = tab === 'jobs' ? 'block' : 'none';
+        document.getElementById('appsView').style.display = tab === 'apps' ? 'block' : 'none';
+        document.getElementById('tabJobs').className = tab === 'jobs' ? 'active' : '';
+        document.getElementById('tabApps').className = tab === 'apps' ? 'active' : '';
+        if (tab === 'apps') loadApps();
+    }
+
+    async function loadJobs() {
+        const res = await fetch('/api/jobs');
+        jobs = await res.json();
+        await loadApps(false);
+        renderJobs();
+    }
+    async function loadApps(render = true) {
+        const res = await fetch('/api/applications/user/' + user.id);
+        myApps = await res.json();
+        if (render) renderApps();
+    }
+
+    function renderJobs() {
+        const f = document.getElementById('typeFilter').value;
+        const appliedIds = myApps.map(a => a.job && a.job.id);
+        const list = jobs.filter(j => !f || j.type === f);
+        document.getElementById('jobsList').innerHTML = list.length ? list.map(j => `
+    <div class="card">
+      <h3>${esc(j.title)}</h3>
+      <div class="meta">${esc(j.company)} &bull; ${esc(j.location)} <span class="tag">${esc(j.type)}</span></div>
+      <div class="meta">${esc(j.description)}</div>
+      <div class="meta">Deadline: ${esc(j.deadline)}</div>
+      ${appliedIds.includes(j.id)
+            ? '<button class="apply" disabled>Applied</button>'
+            : `<button class="apply" onclick="apply(${j.id})">Apply</button>`}
+    </div>`).join('') : '<p>No jobs found.</p>';
+    }
+
+    function renderApps() {
+        document.getElementById('appsList').innerHTML = myApps.length ? myApps.map(a => `
+    <div class="card">
+      <h3>${esc(a.job && a.job.title)}</h3>
+      <div class="meta">${esc(a.job && a.job.company)} &bull; ${esc(a.job && a.job.location)}</div>
+      <span class="status ${esc(a.status)}">${esc(a.status)}</span>
+    </div>`).join('') : '<p>No applications yet.</p>';
+    }
+
+    async function apply(jobId) {
+        const res = await fetch('/api/applications', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: user.id, jobId })
+        });
+        if (!res.ok) {
+            toast(await res.text());
+            return;
+        }
+        toast('Applied successfully!');
+        await loadApps(false);
+        renderJobs();
+    }
+
+    loadJobs();
+</script>
+</body>
+</html>

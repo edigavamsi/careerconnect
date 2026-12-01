@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Admin - CareerConnect</title>
+    <style>
+        body{font-family:Arial;background:#f0f4f8;margin:0}
+        .nav{background:#1a56db;color:#fff;padding:14px 24px;display:flex;justify-content:space-between;align-items:center}
+        .nav button{background:#fff;color:#1a56db;border:0;padding:6px 14px;border-radius:5px;cursor:pointer}
+        .wrap{max-width:900px;margin:20px auto;padding:0 16px}
+        h3{color:#1a56db}
+        .card{background:#fff;padding:16px;border-radius:8px;margin:10px 0;box-shadow:0 1px 6px #0002}
+        input,select,textarea{width:100%;padding:9px;margin:5px 0;box-sizing:border-box}
+        .btn{background:#1a56db;color:#fff;border:0;padding:9px 16px;border-radius:5px;cursor:pointer}
+        .del{background:#dc2626;color:#fff;border:0;padding:6px 12px;border-radius:5px;cursor:pointer}
+    </style>
+</head>
+<body>
+<div class="nav">
+    <b>CareerConnect Admin</b>
+    <span><span id="welcome"></span> &nbsp; <button onclick="logout()">Logout</button></span>
+</div>
+<div class="wrap">
+    <h3>Add Job</h3>
+    <div class="card">
+        <input id="title" placeholder="Title">
+        <input id="company" placeholder="Company">
+        <select id="type"><option>JOB</option><option>INTERNSHIP</option></select>
+        <input id="location" placeholder="Location">
+        <textarea id="description" placeholder="Description"></textarea>
+        <input id="deadline" type="date">
+        <button class="btn" onclick="addJob()">Add Job</button>
+    </div>
+
+    <h3>All Jobs</h3>
+    <div id="jobs"></div>
+
+    <h3>Applications</h3>
+    <div id="apps"></div>
+</div>
+<script>
+    const user = JSON.parse(localStorage.getItem('user'));
+    if (!user || user.role !== 'ADMIN') { window.location.href = 'index.html'; }
+    document.getElementById('welcome').innerText = 'Hi, ' + user.name;
+
+    function logout() {
+        localStorage.removeItem('user');
+        window.location.href = 'index.html';
+    }
+
+    async function addJob() {
+        const job = {
+            title: document.getElementById('title').value,
+            company: document.getElementById('company').value,
+            type: document.getElementById('type').value,
+            location: document.getElementById('location').value,
+            description: document.getElementById('description').value,
+            deadline: document.getElementById('deadline').value
+        };
+        if (!job.title || !job.company || !job.deadline) {
+            alert('Title, company and deadline are required');
+            return;
+        }
+        await fetch('/api/jobs', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(job)
+        });
+        ['title', 'company', 'location', 'description', 'deadline']
+            .forEach(id => document.getElementById(id).value = '');
+        loadJobs();
+    }
+
+    async function loadJobs() {
+        const res = await fetch('/api/jobs');
+        const jobs = await res.json();
+        document.getElementById('jobs').innerHTML = jobs.length ? jobs.map(j => `
+    <div class="card">
+      <b>${j.title}</b> - ${j.company} (${j.type}) &bull; ${j.location}<br>
+      <small>Deadline: ${j.deadline}</small><br><br>
+      <button class="del" onclick="deleteJob(${j.id})">Delete</button>
+    </div>`).join('') : '<p>No jobs yet</p>';
+    }
+
+    async function deleteJob(id) {
+        if (!confirm('Delete this job?')) return;
+        const res = await fetch('/api/jobs/' + id, { method: 'DELETE' });
+        if (!res.ok) { alert('Cannot delete: students have applied to this job'); return; }
+        loadJobs();
+        loadApps();
+    }
+
+    async function loadApps() {
+        const res = await fetch('/api/applications');
+        const apps = await res.json();
+        const opts = ['APPLIED', 'SHORTLISTED', 'REJECTED', 'SELECTED'];
+        document.getElementById('apps').innerHTML = apps.length ? apps.map(a => `
+    <div class="card">
+      <b>${a.user.name}</b> (${a.user.email})<br>
+      Applied for: ${a.job.title} - ${a.job.company}<br>
+      Date: ${a.appliedDate}<br>
+      Status:
+      <select onchange="updateStatus(${a.id}, this.value)">
+        ${opts.map(o => `<option ${o === a.status ? 'selected' : ''}>${o}</option>`).join('')}
+      </select>
+    </div>`).join('') : '<p>No applications yet</p>';
+    }
+
+    async function updateStatus(id, status) {
+        await fetch('/api/applications/' + id + '/status', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status })
+        });
+        alert('Status updated to ' + status);
+    }
+
+    loadJobs();
+    loadApps();
+</script>
+</body>
+</html>

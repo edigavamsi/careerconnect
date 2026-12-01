@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>CareerConnect</title>
+    <style>
+        body{font-family:Arial;background:#f0f4f8;display:flex;justify-content:center;padding-top:60px}
+        .box{background:#fff;padding:30px;border-radius:10px;width:320px;box-shadow:0 2px 10px #0002}
+        h2{text-align:center;color:#1a56db}
+        input{width:100%;padding:10px;margin:8px 0;box-sizing:border-box}
+        button{width:100%;padding:10px;background:#1a56db;color:#fff;border:0;border-radius:5px;cursor:pointer}
+        a{color:#1a56db;cursor:pointer}
+        #msg{color:red;text-align:center;margin-top:10px}
+    </style>
+</head>
+<body>
+<div class="box">
+    <h2>CareerConnect</h2>
+    <div id="regFields" style="display:none">
+        <input id="name" placeholder="Name">
+    </div>
+    <input id="email" placeholder="Email">
+    <input id="password" type="password" placeholder="Password">
+    <button id="btn" onclick="submitForm()">Login</button>
+    <p style="text-align:center"><a id="toggleLink" onclick="toggle()">New user? Register</a></p>
+    <div id="msg"></div>
+</div>
+<script>
+    let isLogin = true;
+
+    function toggle() {
+        isLogin = !isLogin;
+        document.getElementById('regFields').style.display = isLogin ? 'none' : 'block';
+        document.getElementById('btn').innerText = isLogin ? 'Login' : 'Register';
+        document.getElementById('toggleLink').innerText = isLogin ? 'New user? Register' : 'Already have an account? Login';
+        document.getElementById('msg').innerText = '';
+    }
+
+    async function submitForm() {
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        const name = document.getElementById('name').value;
+        const url = isLogin ? '/api/auth/login' : '/api/auth/register';
+        const body = isLogin ? { email, password } : { name, email, password };
+
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+
+        if (!res.ok) {
+            let m = 'Invalid email or password';
+            try {
+                const e = await res.json();
+                m = e.message || e.error || m;
+            } catch {}
+            document.getElementById('msg').innerText = m;
+            return;
+        }
+
+        const user = await res.json();
+        localStorage.setItem('user', JSON.stringify(user));
+        window.location.href = user.role === 'ADMIN' ? 'admin.html' : 'jobs.html';
+    }
+</script>
+</body>
+</html>
